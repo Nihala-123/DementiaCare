@@ -48,7 +48,10 @@
                 </button>
             </div>
 
-            <a href="login.html" class="logout">↪ <span>Log Out</span></a>
+            <!-- LOGOUT BUTTON -->
+            <a href="login.html" class="logout" id="logoutBtn">
+                ↪ <span>Log Out</span>
+            </a>
 
         </div>
     </aside>
@@ -68,7 +71,6 @@
 
             <div class="topbar-actions">
 
-                <!-- NEW THEME SELECTOR -->
                 <select id="themeSelect" class="theme-select" aria-label="Choose appearance">
                     <option value="light">☀ Light Mode</option>
                     <option value="dark">☾ Dark Mode</option>
@@ -503,6 +505,47 @@
 </div>
 
 
+<!-- LOGOUT CONFIRMATION MODAL -->
+<div class="logout-modal"
+     id="logoutModal"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="logoutModalTitle"
+     aria-describedby="logoutModalMessage"
+     aria-hidden="true">
+
+    <div class="logout-modal-content">
+
+        <div class="logout-icon">↪</div>
+
+        <h2 id="logoutModalTitle">Log Out?</h2>
+
+        <p id="logoutModalMessage">
+            Are you sure you want to log out of your account?
+        </p>
+
+        <div class="logout-modal-buttons">
+
+            <button type="button"
+                    id="cancelLogout"
+                    class="cancel-btn">
+                Cancel
+            </button>
+
+            <button type="button"
+                    id="confirmLogout"
+                    class="confirm-btn">
+                Log Out
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- DASHBOARD JAVASCRIPT -->
 <script src="js/dashboard.js"></script>
 
 </body>
