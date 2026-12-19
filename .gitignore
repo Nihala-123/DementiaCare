@@ -1,0 +1,23 @@
+# Secrets & Environment
+.env
+*.json.key
+*service-account*.json
+firebase-adminsdk*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Runtime Data & Uploads
+instance/
+*.log
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

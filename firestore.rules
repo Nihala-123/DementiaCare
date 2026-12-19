@@ -1,0 +1,136 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && userDoc().role == 'admin';
+    }
+
+    function isCaregiver() {
+      return isSignedIn() && userDoc().role == 'caregiver';
+    }
+
+    function managesPatient(patientId) {
+      let patient = get(/databases/$(database)/documents/patients/$(patientId)).data;
+      return isSignedIn() && (
+        (userDoc().role == 'admin' && patient.admin_id == request.auth.uid) ||
+        (userDoc().role == 'caregiver' && patient.caregiver_id == request.auth.uid) ||
+        (userDoc().role == 'patient' && userDoc().patient_id == patientId)
+      );
+    }
+
+    function isAdminOfPatient(patientId) {
+      let patient = get(/databases/$(database)/documents/patients/$(patientId)).data;
+      return isAdmin() && patient.admin_id == request.auth.uid;
+    }
+
+    function isCaregiverOfPatient(patientId) {
+      let patient = get(/databases/$(database)/documents/patients/$(patientId)).data;
+      return isCaregiver() && patient.caregiver_id == request.auth.uid;
+    }
+
+    // Users collection: users can read their own profile; writes go through backend Admin SDK
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if false; // Managed exclusively via Flask backend with Firebase Admin SDK
+    }
+
+    // Patients: strict ownership by admin_id, assigned caregiver_id, or linked patient_id
+    match /patients/{patientId} {
+      allow read: if managesPatient(patientId);
+      allow create: if isAdmin();
+      allow update: if isAdminOfPatient(patientId);
+      allow delete: if isAdminOfPatient(patientId);
+    }
+
+    // Medicines: Admin creates/updates/deletes; Caregiver updates completion status via backend
+    match /medicines/{docId} {
+      allow read: if managesPatient(resource.data.patient_id);
+      allow write: if isAdminOfPatient(request.resource.data.patient_id);
+    }
+
+    // Daily activities
+    match /activities/{docId} {
+      allow read: if managesPatient(resource.data.patient_id);
+      allow create, delete: if isAdminOfPatient(request.resource.data.patient_id);
+      allow update: if isAdminOfPatient(resource.data.patient_id) ||
+                       isCaregiverOfPatient(resource.data.patient_id);
+    }
+
+    // Notifications: recipient-only read; backend creates
+    match /notifications/{docId} {
+      allow read: if isSignedIn() && resource.data.recipient_id == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.recipient_id == request.auth.uid
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is_read', 'read_at']);
+      allow create, delete: if false;
+    }
+
+    // Caregiver updates & daily reports
+    match /care_updates/{docId} {
+      allow read: if managesPatient(resource.data.patient_id);
+      allow create: if isAdminOfPatient(request.resource.data.patient_id) ||
+                       isCaregiverOfPatient(request.resource.data.patient_id);
+      allow update, delete: if isAdminOfPatient(resource.data.patient_id);
+    }
+
+    // Progress snapshots
+    match /progress/{docId} {
+      allow read: if managesPatient(resource.data.patient_id);
+      allow write: if false; // Computed server-side only
+    }
+
+    // Medical reports metadata
+    match /medical_reports/{docId} {
+      allow read: if isAdminOfPatient(resource.data.patient_id) ||
+                     isCaregiverOfPatient(resource.data.patient_id);
+      allow write: if isAdminOfPatient(request.resource.data.patient_id);
+    }
+
+    // Cognitive game records
+    match /game_records/{docId} {
+      allow read: if managesPatient(resource.data.patient_id);
+      allow create: if managesPatient(request.resource.data.patient_id);
+      allow update, delete: if isAdminOfPatient(resource.data.patient_id);
+    }
+
+    // AI Conversations (private to patient & authorized managing admin)
+    match /conversations/{docId} {
+      allow read: if isAdminOfPatient(resource.data.patient_id) ||
+                     (isSignedIn() && userDoc().patient_id == resource.data.patient_id);
+      allow write: if false; // Managed via Flask AI backend with consent & redaction checks
+    }
+
+    // Persistent AI Memories (private to patient & authorized managing admin)
+    match /ai_memories/{docId} {
+      allow read: if isAdminOfPatient(resource.data.patient_id) ||
+                     (isSignedIn() && userDoc().patient_id == resource.data.patient_id);
+      allow write: if false; // Managed via Flask backend
+    }
+
+    // Appointments
+    match /appointments/{docId} {
+      allow read: if managesPatient(resource.data.patient_id);
+      allow write: if isAdminOfPatient(request.resource.data.patient_id);
+    }
+
+    // Audit logs: append-only from server, read-only for authorized Admin
+    match /audit_logs/{docId} {
+      allow read: if resource.data.patient_id != null && isAdminOfPatient(resource.data.patient_id);
+      allow write: if false;
+    }
+
+    // Deny everything else by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
